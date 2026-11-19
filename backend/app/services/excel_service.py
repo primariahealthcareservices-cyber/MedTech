@@ -1,0 +1,11 @@
+import io
+from openpyxl import Workbook
+def export_rows(rows, headers, sheet_name="Sheet1"):
+    wb = Workbook()
+    ws = wb.active
+    ws.append(headers)
+    for row in rows: ws.append(row)
+    buffer = io.BytesIO()
+    wb.save(buffer)
+    buffer.seek(0)
+    return buffer

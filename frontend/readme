@@ -1,0 +1,80 @@
+medtech-portal/
+├── backend/
+│   ├── app/
+│   │   ├── __init__.py            # App factory, extensions, blueprint registration
+│   │   ├── config.py              # Dev/Prod config, DB URI, JWT secret
+│   │   ├── extensions.py          # db, migrate, jwt, cors
+│   │   ├── models.py              # ALL models in one file (see sections below)
+│   │   │
+│   │   ├── schemas/               # Marshmallow validation/serialization
+│   │   │
+│   │   ├── routes/                # Flask blueprints (API endpoints)
+│   │   │   ├── auth.py            # /api/auth/login, /refresh, /me
+│   │   │   ├── users.py           # Admin only
+│   │   │   ├── products.py
+│   │   │   ├── inventory.py
+│   │   │   ├── manufacturers.py
+│   │   │   ├── distributors.py
+│   │   │   ├── customers.py
+│   │   │   ├── purchases.py
+│   │   │   ├── sales.py
+│   │   │   ├── invoices.py
+│   │   │   ├── ledgers.py
+│   │   │   ├── reports.py
+│   │   │   └── dashboard.py
+│   │   │
+│   │   ├── services/              # Business logic (keeps routes thin)
+│   │   │   ├── stock_service.py
+│   │   │   ├── invoice_service.py
+│   │   │   ├── ledger_service.py
+│   │   │   ├── pdf_service.py
+│   │   │   └── excel_service.py
+│   │   │
+│   │   ├── utils/
+│   │   │   ├── decorators.py      # @role_required("admin", "lead")
+│   │   │   ├── audit.py           # Audit log helper
+│   │   │   └── helpers.py
+│   │   │
+│   │   └── uploads/               # Product images, documents, bills
+│   │
+│   ├── migrations/
+│   ├── tests/
+│   ├── requirements.txt
+│   ├── .env
+│   └── run.py
+│
+├── frontend/
+│   ├── public/
+│   ├── src/
+│   │   ├── api/                   # axiosClient.js + one file per module
+│   │   ├── assets/
+│   │   ├── components/
+│   │   │   ├── common/            # Table, Modal, Button, SearchBar, Pagination
+│   │   │   ├── layout/            # Sidebar, Navbar, MainLayout
+│   │   │   └── forms/
+│   │   ├── context/               # AuthContext (user, role, token)
+│   │   ├── hooks/                 # useAuth, useDebounce, etc.
+│   │   ├── routes/                # AppRoutes, ProtectedRoute (role-based)
+│   │   ├── pages/
+│   │   │   ├── auth/              # Login
+│   │   │   ├── dashboard/         # AdminDashboard, LeadDashboard, SalesDashboard
+│   │   │   ├── products/          # List, Add/Edit, Detail + History
+│   │   │   ├── inventory/         # Stock, Movements, Alerts
+│   │   │   ├── manufacturers/
+│   │   │   ├── distributors/
+│   │   │   ├── customers/
+│   │   │   ├── purchases/
+│   │   │   ├── sales/             # Quotations, Orders
+│   │   │   ├── invoices/
+│   │   │   ├── ledgers/
+│   │   │   ├── reports/
+│   │   │   └── users/             # Admin only
+│   │   ├── utils/                 # formatCurrency, formatDate, constants
+│   │   ├── App.jsx
+│   │   └── main.jsx
+│   ├── package.json
+│   └── vite.config.js
+│
+├── database/
+│   └── schema.sql                 # Optional reference/seed script
+└── README.md
