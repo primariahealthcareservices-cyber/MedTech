@@ -1,8 +1,10 @@
+# backend/app/schemas/product_schema.py
 from marshmallow import Schema, fields
+
 class ProductSchema(Schema):
     id = fields.Int(dump_only=True)
-    name = fields.Str(required=True)
-    code = fields.Str(required=True)
+    name = fields.Str(required=False, allow_none=True)  # Changed to False
+    code = fields.Str(required=False, allow_none=True)  # Changed to False
     category = fields.Str(allow_none=True)
     brand = fields.Str(allow_none=True)
     description = fields.Str(allow_none=True)

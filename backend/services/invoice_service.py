@@ -1,9 +1,42 @@
+from decimal import Decimal, InvalidOperation
 from ..extensions import db
 from ..models import Invoice
 from ..utils.helpers import generate_number
 
 
-def create_invoice_from_sale(sale, user_id, paid_amount=0, payment_mode=None, due_date=None, notes=None):
+def _to_decimal(value, default="0"):
+    """Convert str/None/int/float/Decimal to Decimal safely."""
+    if value is None or value == "":
+        return Decimal(default)
+    if isinstance(value, Decimal):
+        return value
+    try:
+        return Decimal(str(value))
+    except (InvalidOperation, ValueError, TypeError):
+        return Decimal(default)
+
+
+def create_invoice_from_sale(
+    sale,
+    user_id,
+    paid_amount=0,
+    payment_mode=None,
+    due_date=None,
+    notes=None,
+):
+    paid_dec = _to_decimal(paid_amount, "0")
+    total_dec = _to_decimal(sale.total_amount, "0")
+
+    if paid_dec < Decimal("0"):
+        paid_dec = Decimal("0")
+
+    if total_dec > Decimal("0") and paid_dec >= total_dec:
+        payment_status = "paid"
+    elif paid_dec > Decimal("0"):
+        payment_status = "partial"
+    else:
+        payment_status = "pending"
+
     inv = Invoice(
         invoice_number=generate_number("INV", Invoice, "invoice_number"),
         invoice_type="sale",
@@ -15,33 +48,14 @@ def create_invoice_from_sale(sale, user_id, paid_amount=0, payment_mode=None, du
         gst_amount=sale.gst_amount,
         discount=sale.discount,
         total_amount=sale.total_amount,
-        paid_amount=paid_amount,
+        paid_amount=paid_dec,
         payment_mode=payment_mode,
         notes=notes,
         created_by=user_id,
+        pdf_path=None,
     )
-    if paid_amount <= 0:
-        inv.payment_status = "pending"
-    elif paid_amount < float(sale.total_amount or 0):
-        inv.payment_status = "partial"
-    else:
-        inv.payment_status = "paid"
+    inv.payment_status = payment_status
 
     db.session.add(inv)
     db.session.flush()
-    return inv
-
-
-def update_invoice_payment(invoice_id, amount):
-    inv = Invoice.query.get(invoice_id)
-    if not inv:
-        raise ValueError("Invoice not found")
-    inv.paid_amount = float(inv.paid_amount or 0) + float(amount)
-    if inv.paid_amount <= 0:
-        inv.payment_status = "pending"
-    elif inv.paid_amount < float(inv.total_amount or 0):
-        inv.payment_status = "partial"
-    else:
-        inv.payment_status = "paid"
-    db.session.add(inv)
     return inv

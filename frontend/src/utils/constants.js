@@ -23,6 +23,12 @@ export const NAV_ITEMS = [
   { path: '/ledgers', label: 'Ledgers', icon: '📒', roles: ['admin', 'lead', 'sales'] },
   { path: '/reports', label: 'Reports', icon: '📈', roles: ['admin', 'lead'] },
   { path: '/users', label: 'Users', icon: '🔐', roles: ['admin'] },
+  {
+    path: '/sales/requirements',
+    label: 'Requirement Details',
+    icon: '📋',
+    roles: ['admin', 'sales'], // ✅ REMOVED 'lead' from here
+  },
 ];
 
 export const SALE_STATUSES = ['pending', 'confirmed', 'processing', 'dispatched', 'delivered', 'cancelled'];

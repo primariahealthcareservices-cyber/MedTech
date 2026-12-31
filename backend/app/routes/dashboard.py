@@ -1,91 +1,105 @@
 from datetime import datetime, timedelta
-
 from flask import Blueprint, jsonify
 from sqlalchemy import func
-
 from ..extensions import db
 from ..utils.decorators import role_required
-from ..models import Sale, SaleItem, Product, Purchase, PurchaseItem
+from ..models import Invoice, Quotation, Customer
 
 dashboard_bp = Blueprint("dashboard", __name__)
-
 
 @dashboard_bp.route("/admin", methods=["GET"])
 @role_required("admin", "lead", "sales")
 def admin_stats():
     today = datetime.utcnow().date()
-    not_cancelled = Sale.status != "cancelled"
-
-    # 1. Today's sales & profit
-    today_sales = db.session.query(func.sum(Sale.total_amount)).filter(
-        Sale.sale_date == today, not_cancelled
-    ).scalar() or 0
-
-    # Profit = sum(qty * (selling unit price - product purchase price))
-    today_profit = (
-        db.session.query(
-            func.sum(SaleItem.quantity * (SaleItem.unit_price - Product.purchase_price))
-        )
-        .join(Sale, Sale.id == SaleItem.sale_id)
-        .join(Product, Product.id == SaleItem.product_id)
-        .filter(Sale.sale_date == today, not_cancelled)
-        .scalar()
-        or 0
-    )
-
-    # 2. Low stock alerts
-    low_stock_count = Product.query.filter(
-        Product.is_active.is_(True),
-        Product.current_stock <= Product.low_stock_threshold,
-    ).count()
-
-    # 3. Expiring soon (next 90 days), based on purchased batches
-    expiring_soon = PurchaseItem.query.filter(
-        PurchaseItem.expiry_date >= today,
-        PurchaseItem.expiry_date <= today + timedelta(days=90),
-        PurchaseItem.quantity > 0,
-    ).count()
-
-    # 4. Sales vs purchases (last 7 days)
-    sales_chart = []
-    for i in range(6, -1, -1):
-        day = today - timedelta(days=i)
-        s_total = db.session.query(func.sum(Sale.total_amount)).filter(
-            Sale.sale_date == day, not_cancelled
+    
+    try:
+        # --- INVOICES ---
+        total_invoices = db.session.query(func.count(Invoice.id)).scalar() or 0
+        total_invoice_amount = db.session.query(func.sum(Invoice.total_amount)).scalar() or 0
+        
+        today_invoices = db.session.query(func.count(Invoice.id)).filter(
+            Invoice.invoice_date == today
         ).scalar() or 0
-        p_total = db.session.query(func.sum(Purchase.total_amount)).filter(
-            Purchase.purchase_date == day
+        today_invoice_amount = db.session.query(func.sum(Invoice.total_amount)).filter(
+            Invoice.invoice_date == today
         ).scalar() or 0
-        sales_chart.append({
-            "name": day.strftime("%a"),
-            "sales": float(s_total),
-            "purchases": float(p_total),
-        })
 
-    # 5. Top selling products
-    rows = (
-        db.session.query(
-            Product.name.label("medicine_name"),
-            func.sum(SaleItem.quantity).label("total_sold"),
+        # --- QUOTATIONS ---
+        total_quotations = db.session.query(func.count(Quotation.id)).scalar() or 0
+        total_quotation_amount = db.session.query(func.sum(Quotation.total)).scalar() or 0
+        
+        today_quotations = db.session.query(func.count(Quotation.id)).filter(
+            Quotation.quotation_date == today
+        ).scalar() or 0
+        today_quotation_amount = db.session.query(func.sum(Quotation.total)).filter(
+            Quotation.quotation_date == today
+        ).scalar() or 0
+
+        # --- RECENT INVOICES (Last 5) ---
+        recent_invoices_query = (
+            db.session.query(
+                Invoice.id,
+                Invoice.invoice_number,
+                Invoice.total_amount,
+                Customer.name.label("customer_name"),
+                Invoice.invoice_date
+            )
+            .outerjoin(Customer, Customer.id == Invoice.customer_id)
+            .order_by(Invoice.id.desc())
+            .limit(5)
+            .all()
         )
-        .join(SaleItem, SaleItem.product_id == Product.id)
-        .join(Sale, Sale.id == SaleItem.sale_id)
-        .filter(not_cancelled)
-        .group_by(Product.id, Product.name)
-        .order_by(func.sum(SaleItem.quantity).desc())
-        .limit(5)
-        .all()
-    )
-    top_medicines = [
-        {"medicine_name": r.medicine_name, "total_sold": int(r.total_sold or 0)}
-        for r in rows
-    ]
+        recent_invoices = [
+            {
+                "id": r.id,
+                "invoice_number": r.invoice_number,
+                "amount": float(r.total_amount or 0),
+                "customer_name": r.customer_name or "N/A",
+                "date": r.invoice_date.strftime("%Y-%m-%d") if r.invoice_date else ""
+            } for r in recent_invoices_query
+        ]
 
-    return jsonify({
-        "today_sales": float(today_sales),
-        "today_profit": float(today_profit),
-        "low_stock": low_stock_count,
-        "expiring_soon": expiring_soon,
-        "sales_chart": sales_chart,
-        "top_medicines": top_medicines,
-    }), 200
+        # --- RECENT QUOTATIONS (Last 5) ---
+        recent_quotations_query = (
+            db.session.query(
+                Quotation.id,
+                Quotation.number,
+                Quotation.total,
+                Customer.name.label("customer_name"),
+                Quotation.quotation_date
+            )
+            .outerjoin(Customer, Customer.id == Quotation.customer_id)
+            .order_by(Quotation.id.desc())
+            .limit(5)
+            .all()
+        )
+        recent_quotations = [
+            {
+                "id": r.id,
+                "quotation_number": r.number,
+                "amount": float(r.total or 0),
+                "customer_name": r.customer_name or "N/A",
+                "date": r.quotation_date.strftime("%Y-%m-%d") if r.quotation_date else ""
+            } for r in recent_quotations_query
+        ]
+
+        return jsonify({
+            "invoices": {
+                "total_count": total_invoices,
+                "total_amount": float(total_invoice_amount),
+                "today_count": today_invoices,
+                "today_amount": float(today_invoice_amount),
+                "recent": recent_invoices,
+            },
+            "quotations": {
+                "total_count": total_quotations,
+                "total_amount": float(total_quotation_amount),
+                "today_count": today_quotations,
+                "today_amount": float(today_quotation_amount),
+                "recent": recent_quotations,
+            }
+        }), 200
+        
+    except Exception as e:
+        print(f"Dashboard Error: {str(e)}")
+        return jsonify({"error": "Failed to load dashboard", "details": str(e)}), 500

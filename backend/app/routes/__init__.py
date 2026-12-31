@@ -1,42 +1,21 @@
 # backend/app/routes/__init__.py
-"""
-Routes package initializer.
+from flask import Blueprint
 
-Only blueprint registration belongs here.
-Extensions (db, migrate, jwt, cors) and config live in `app/__init__.py`
-and must NOT be imported from this package initializer.
-"""
-
+# ---- Blueprints exported from this package ----
 from .auth import auth_bp
+from .invoices import invoices_bp
+from .quotation import quotation_bp          # ✅ added — fixes the /api/quotations 404
+from .requirements import requirements_bp    # ✅ added — already working, exported for consistency
 
-# Uncomment these as you add the corresponding route files:
-# from .users import users_bp
-# from .products import products_bp
-# from .manufacturers import manufacturers_bp
-# from .distributors import distributors_bp
-# from .customers import customers_bp
-# from .purchases import purchases_bp
-# from .sales import sales_bp
-# from .invoices import invoices_bp
-# from .stock import stock_bp
-# from .payments import payments_bp
-# from .ledger import ledger_bp
-# from .dashboard import dashboard_bp
+# Config lives one package up (app/config.py), NOT inside routes/.
+# The old line `from .config import Config` caused:
+#   ModuleNotFoundError: No module named 'app.routes.config'
+from ..config import Config
 
-
-def register_blueprints(app):
-    """Attach every blueprint to the Flask app under /api/*."""
-    app.register_blueprint(auth_bp, url_prefix="/api/auth")
-
-    # app.register_blueprint(users_bp, url_prefix="/api/users")
-    # app.register_blueprint(products_bp, url_prefix="/api/products")
-    # app.register_blueprint(manufacturers_bp, url_prefix="/api/manufacturers")
-    # app.register_blueprint(distributors_bp, url_prefix="/api/distributors")
-    # app.register_blueprint(customers_bp, url_prefix="/api/customers")
-    # app.register_blueprint(purchases_bp, url_prefix="/api/purchases")
-    # app.register_blueprint(sales_bp, url_prefix="/api/sales")
-    # app.register_blueprint(invoices_bp, url_prefix="/api/invoices")
-    # app.register_blueprint(stock_bp, url_prefix="/api/stock")
-    # app.register_blueprint(payments_bp, url_prefix="/api/payments")
-    # app.register_blueprint(ledger_bp, url_prefix="/api/ledger")
-    # app.register_blueprint(dashboard_bp, url_prefix="/api/dashboard")
+__all__ = [
+    "auth_bp",
+    "invoices_bp",
+    "quotation_bp",
+    "requirements_bp",
+    "Config",
+]

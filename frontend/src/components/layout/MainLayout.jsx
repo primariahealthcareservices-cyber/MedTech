@@ -5,11 +5,13 @@ import Navbar from './Navbar';
 export default function MainLayout() {
   return (
     <div className="layout">
-      <Sidebar />
-      <div className="main-content">
-        <Navbar />
-        <main className="page-content">
-          <Outlet />
+      <Navbar />
+      <div className="layout-body">
+        <Sidebar />
+        <main className="main-content">
+          <div className="page-content">
+            <Outlet />
+          </div>
         </main>
       </div>
     </div>

@@ -1,93 +1,155 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import PageHeader from '../../components/common/PageHeader';
 import Table from '../../components/common/Table';
-import Modal from '../../components/common/Modal';
-import { invoicesApi, recordInvoicePayment, downloadInvoicePdf } from '../../api';
+import { invoicesApi } from '../../api';
 import { getErrorMessage } from '../../api/axiosClient';
-import { formatCurrency, formatDate, statusBadgeClass } from '../../utils/format';
-import { PAYMENT_MODES } from '../../utils/constants';
 
 export default function Invoices() {
-  const [rows, setRows] = useState([]);
+  const [invoices, setInvoices] = useState([]);
   const [loading, setLoading] = useState(true);
-  const [payModal, setPayModal] = useState(null);
-  const [payForm, setPayForm] = useState({ amount: '', payment_mode: 'cash' });
   const [error, setError] = useState('');
-  const [saving, setSaving] = useState(false);
+  const [info, setInfo] = useState('');
+  const [uploadingId, setUploadingId] = useState(null);
+  const [downloadingId, setDownloadingId] = useState(null);
+
+  const fileInputRef = useRef(null);
+  const pendingInvoiceId = useRef(null);
 
   const load = async () => {
     setLoading(true);
-    try { setRows(await invoicesApi.list()); } finally { setLoading(false); }
-  };
-
-  useEffect(() => { load(); }, []);
-
-  const handlePay = async () => {
-    setSaving(true); setError('');
+    setError('');
     try {
-      await recordInvoicePayment(payModal.id, {
-        amount: parseFloat(payForm.amount),
-        payment_mode: payForm.payment_mode,
-      });
-      setPayModal(null);
-      setPayForm({ amount: '', payment_mode: 'cash' });
-      load();
-    } catch (err) { setError(getErrorMessage(err)); }
-    finally { setSaving(false); }
+      const data = await invoicesApi.list();
+      setInvoices(Array.isArray(data) ? data : []);
+    } catch (err) {
+      setError(getErrorMessage(err));
+      setInvoices([]);
+    } finally {
+      setLoading(false);
+    }
   };
 
-  const handlePdf = async (inv) => {
-    try { await downloadInvoicePdf(inv.id, inv.invoice_number); }
-    catch (err) { alert(getErrorMessage(err)); }
+  useEffect(() => {
+    load();
+  }, []);
+
+  const triggerUpload = (invoiceId) => {
+    pendingInvoiceId.current = invoiceId;
+    if (fileInputRef.current) fileInputRef.current.value = '';
+    fileInputRef.current?.click();
+  };
+
+  const handleFileSelected = async (e) => {
+    const file = e.target.files?.[0];
+    const invoiceId = pendingInvoiceId.current;
+    if (!file || !invoiceId) return;
+
+    if (!file.name.toLowerCase().endsWith('.pdf')) {
+      setError('Please choose a PDF file.');
+      return;
+    }
+
+    setUploadingId(invoiceId);
+    setError('');
+    setInfo('');
+    try {
+      const res = await invoicesApi.uploadPdf(invoiceId, file);
+      setInfo(`Saved as: ${res.data.filename}`);
+      await load();
+    } catch (err) {
+      setError(getErrorMessage(err));
+    } finally {
+      setUploadingId(null);
+      pendingInvoiceId.current = null;
+    }
+  };
+
+  const handleDownload = async (invoice) => {
+    if (!invoice.pdf_path) {
+      setError('This invoice has no PDF saved yet. Click Upload PDF first.');
+      return;
+    }
+    setDownloadingId(invoice.id);
+    setError('');
+    try {
+      await invoicesApi.downloadPdf(invoice.id, `Invoice_${invoice.id}.pdf`);
+    } catch (err) {
+      setError(getErrorMessage(err));
+    } finally {
+      setDownloadingId(null);
+    }
   };
 
   const columns = [
-    { key: 'invoice_number', label: 'Invoice No' },
+    { key: 'id', label: 'ID' },
+    { key: 'invoice_number', label: 'Invoice #' },
     { key: 'customer_name', label: 'Customer' },
-    { key: 'invoice_date', label: 'Date', render: (r) => formatDate(r.invoice_date) },
-    { key: 'total_amount', label: 'Total', render: (r) => formatCurrency(r.total_amount) },
-    { key: 'paid_amount', label: 'Paid', render: (r) => formatCurrency(r.paid_amount) },
-    { key: 'payment_status', label: 'Status', render: (r) => <span className={`badge ${statusBadgeClass(r.payment_status)}`}>{r.payment_status}</span> },
-    { key: 'actions', label: '', width: 220, render: (r) => (
-      <div className="flex gap-8">
-        <button className="btn-secondary btn-sm" onClick={() => handlePdf(r)}>PDF</button>
-        {r.payment_status !== 'paid' && (
-          <button className="btn-primary btn-sm" onClick={() => { setPayModal(r); setPayForm({ amount: '', payment_mode: 'cash' }); setError(''); }}>Pay</button>
-        )}
-      </div>
-    ) },
+    { key: 'invoice_type', label: 'Type' },
+    { key: 'payment_status', label: 'Status' },
+    {
+      key: 'total_amount',
+      label: 'Total',
+      render: (r) =>
+        r.total_amount != null ? `₹${Number(r.total_amount).toFixed(2)}` : '—',
+    },
+    {
+      key: 'actions',
+      label: 'Invoice PDF',
+      render: (r) => (
+        <div style={{ display: 'flex', gap: 8 }}>
+          <button
+            className="btn-primary"
+            onClick={() => triggerUpload(r.id)}
+            disabled={uploadingId === r.id}
+          >
+            {uploadingId === r.id
+              ? 'Uploading…'
+              : r.pdf_path
+              ? 'Replace PDF'
+              : 'Upload PDF'}
+          </button>
+          {r.pdf_path && (
+            <button
+              className="btn-secondary"
+              onClick={() => handleDownload(r)}
+              disabled={downloadingId === r.id}
+            >
+              {downloadingId === r.id ? 'Downloading…' : 'Download'}
+            </button>
+          )}
+        </div>
+      ),
+    },
   ];
 
   return (
     <>
       <PageHeader title="Invoices" />
-      <Table columns={columns} rows={rows} loading={loading} emptyText="No invoices yet" />
 
-      <Modal
-        isOpen={!!payModal} title={payModal ? `Record Payment — ${payModal.invoice_number}` : ''}
-        onClose={() => setPayModal(null)}
-        footer={
-          <>
-            <button className="btn-secondary" onClick={() => setPayModal(null)} disabled={saving}>Cancel</button>
-            <button className="btn-primary" onClick={handlePay} disabled={saving}>{saving ? 'Saving…' : 'Record'}</button>
-          </>
-        }
-      >
-        {error && <div className="login-error">{error}</div>}
-        {payModal && (
-          <p className="text-muted mb-16">
-            Total: <strong>{formatCurrency(payModal.total_amount)}</strong> · Paid: <strong>{formatCurrency(payModal.paid_amount)}</strong>
-          </p>
-        )}
-        <div className="form-group"><label>Amount *</label>
-          <input type="number" step="0.01" value={payForm.amount} onChange={(e) => setPayForm({ ...payForm, amount: e.target.value })} />
+      {error && <div className="login-error">{error}</div>}
+      {info && (
+        <div
+          className="card mb-16"
+          style={{ padding: 12, color: '#0a7a3d', background: '#e8f7ee' }}
+        >
+          {info}
         </div>
-        <div className="form-group"><label>Payment Mode</label>
-          <select value={payForm.payment_mode} onChange={(e) => setPayForm({ ...payForm, payment_mode: e.target.value })}>
-            {PAYMENT_MODES.map((m) => <option key={m} value={m}>{m}</option>)}
-          </select>
-        </div>
-      </Modal>
+      )}
+
+      <input
+        ref={fileInputRef}
+        type="file"
+        accept="application/pdf"
+        style={{ display: 'none' }}
+        onChange={handleFileSelected}
+      />
+
+      <Table
+        columns={columns}
+        rows={invoices}
+        loading={loading}
+        emptyText="No invoices yet. Run `python seed_data.py` on the backend."
+      />
     </>
   );
 }
